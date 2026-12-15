@@ -836,76 +836,53 @@
 
         async function handleManualAuth() {
             const authButton = document.getElementById('authButton');
-            
+
             try {
+                if (!window.puter || !puter.auth || typeof puter.auth.signIn !== 'function') {
+                    throw new Error('Puter.js não carregou corretamente. Atualize a página e tente novamente.');
+                }
+
                 if (authButton) {
-                    authButton.textContent = '🔄 Authenticating...';
+                    authButton.textContent = '🔄 Opening Puter sign-in...';
                     authButton.disabled = true;
                 }
-                
-                console.log('🔐 Manually triggering Puter authentication...');
-                
-                // Trigger authentication with a simple test call
-                const authResponse = await puter.ai.chat("test", {model: 'claude-sonnet-4'});
-                
-                console.log('✅ Raw auth response:', authResponse);
 
-                // Check for a successful response structure
-                if (authResponse && (authResponse.message?.content || authResponse.success !== false)) {
-                     console.log('✅ Authentication successful!');
-                    if (authButton) {
-                        authButton.textContent = '✅ Authenticated';
-                        authButton.style.backgroundColor = '#22c55e';
-                        setTimeout(() => {
-                           const authBox = authButton.closest('div[style*="max-width: 600px"]');
-                           if(authBox) authBox.style.display = 'none';
-                        }, 2000);
-                    }
-                } else {
-                    throw new Error('Authentication response indicates failure.');
+                // Call signIn directly from the click handler so the browser allows its popup.
+                await puter.auth.signIn();
+
+                if (!puter.auth.isSignedIn()) {
+                    throw new Error('O login não foi confirmado pelo Puter. Conclua a autorização e tente novamente.');
                 }
-                
-            } catch (error) {
-                console.error('❌ Manual authentication failed:', error);
-                
+
+                let user = null;
+                try { user = await puter.auth.getUser(); }
+                catch (userError) { console.warn('Could not read Puter user profile:', userError); }
+
+                console.log('Puter authentication confirmed.', user || '');
                 if (authButton) {
-                    authButton.textContent = '❌ Auth Failed - Try Guide';
+                    authButton.textContent = user && user.username ? '✅ Signed in: ' + user.username : '✅ Authenticated';
+                    authButton.style.backgroundColor = '#22c55e';
+                    authButton.disabled = false;
+                    setTimeout(() => {
+                        const authBox = authButton.closest('div[style*="max-width: 600px"]');
+                        if (authBox) authBox.style.display = 'none';
+                    }, 2000);
+                }
+            } catch (error) {
+                console.error('Puter sign-in failed:', error);
+                const code = error && (error.error || error.code);
+                let detail = error && (error.msg || error.message) || String(error || 'Erro desconhecido');
+                if (code === 'popup_blocked') detail = 'O navegador bloqueou a janela de login. Permita pop-ups para este site.';
+                else if (code === 'unsupported_origin') detail = 'O Puter não aceitou a origem desta página.';
+
+                if (authButton) {
+                    authButton.textContent = '❌ Sign-in failed - retry';
                     authButton.disabled = false;
                     authButton.style.backgroundColor = '#dc2626';
                 }
-                
-                // --- ENHANCED ERROR MESSAGE ---
-                const troubleshootGuide = `
-⚠️ AUTHENTICATION FAILED!
-
-This usually happens because of your browser profile settings (extensions, cache, etc.), NOT a bug in the code.
-
-As you noticed, it works in a new Guest or Incognito profile. Here is how to fix it in your MAIN profile:
-
---- TROUBLESHOOTING GUIDE ---
-
-✅ QUICKEST FIX (TRY FIRST):
-1.  🥷 Use Incognito/Private Mode:
-    • Press Ctrl+Shift+N (Chrome/Edge) or Ctrl+Shift+P (Firefox).
-    • Open this HTML file there. This is the fastest workaround.
-
-🔧 TO FIX YOUR MAIN PROFILE (TRY IN ORDER):
-2.  🔌 Disable Extensions:
-    • Go to your browser's extensions page (e.g., chrome://extensions).
-    • TEMPORARILY disable ALL extensions, especially ad-blockers (uBlock, AdBlock) and privacy blockers.
-    • Refresh this page and try authenticating again.
-
-3.  🧹 Clear Site Data for Puter:
-    • Go to puter.com, click the 🔒 icon in the address bar -> Site Settings/Cookies and site data -> Delete data.
-    • Refresh this page and try again.
-
-4.  🍪 Allow Third-Party Cookies:
-    • Go to your browser's cookie settings (e.g., chrome://settings/cookies).
-    • Ensure "Block third-party cookies" is NOT enabled, or add "[*.]puter.com" to the allowed list.
-
-If you are running this from a local server (like localhost), the issue is almost certainly extensions or cookie settings.
-`;
-                alert(troubleshootGuide);
+                alert('Não foi possível entrar no Puter.\n' +
+                    (code ? 'Código: ' + code + '\n' : '') +
+                    'Detalhes: ' + detail);
             }
         }
 
